@@ -257,7 +257,21 @@ def predict_match(request: MatchRequest):
     global model
 
     if not request.cvText or not request.cvText.strip():
-        raise HTTPException(status_code=400, detail="cvText cannot be empty.")
+        return MatchResponse(
+            shortlistProbability=0.0,
+            semanticScore=0.0,
+            fitCategory="Low Fit",
+            features=FeatureBreakdown(
+                semanticSimilarity=0.0,
+                skillOverlapRatio=0.0,
+                missingCoreSkills=len(request.requiredSkills or []),
+                projectCount=0,
+                cvCompleteness=0.0
+            ),
+            matchedSkills=[],
+            missingSkills=request.requiredSkills or [],
+            topFactors=["No CV text provided for evaluation"]
+        )
 
     features, matched_skills, missing_skills = extract_features(request)
     total_required = len(request.requiredSkills or [])
@@ -279,21 +293,24 @@ def predict_match(request: MatchRequest):
         except Exception as e:
             logger.error("Model prediction failed: %s. Using heuristic fallback.", e)
             prob = (
-                features["skill_overlap_ratio"] * 45.0 +
-                features["semantic_similarity"] * 35.0 +
+                features["skill_overlap_ratio"] * 55.0 +
+                features["semantic_similarity"] * 30.0 +
                 features["cv_completeness"] * 10.0 +
-                (features["project_count"] / 5.0) * 10.0
+                (features["project_count"] / 5.0) * 5.0
             )
     else:
         # Heuristic fallback if model has not been trained yet
         prob = (
-            features["skill_overlap_ratio"] * 45.0 +
-            features["semantic_similarity"] * 35.0 +
+            features["skill_overlap_ratio"] * 55.0 +
+            features["semantic_similarity"] * 30.0 +
             features["cv_completeness"] * 10.0 +
-            (features["project_count"] / 5.0) * 10.0
+            (features["project_count"] / 5.0) * 5.0
         )
 
-    prob = float(np.clip(prob, 5.0, 98.0))
+    if features["skill_overlap_ratio"] == 0.0 and len(matched_skills) == 0:
+        prob = 0.0
+
+    prob = float(np.clip(prob, 0.0, 98.0))
     sem_score = round(features["semantic_similarity"] * 100.0, 1)
     shortlist_prob = round(prob, 1)
 

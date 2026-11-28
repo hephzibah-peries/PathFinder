@@ -38,6 +38,7 @@ export interface StudentResume {
   fileSize?: number;
   uploadedAt: string;
   extractedSkills: string[];
+  extractedText?: string;
 }
 
 export interface RoadmapStep {

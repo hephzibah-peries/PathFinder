@@ -11,12 +11,18 @@ public class StudentResumeDto {
     private Long fileSize;
     private LocalDateTime uploadedAt;
     private List<String> extractedSkills;
+    private String extractedText;
 
     public StudentResumeDto() {
     }
 
     public StudentResumeDto(Long id, Long studentId, String fileName, String fileType, Long fileSize,
                             LocalDateTime uploadedAt, List<String> extractedSkills) {
+        this(id, studentId, fileName, fileType, fileSize, uploadedAt, extractedSkills, null);
+    }
+
+    public StudentResumeDto(Long id, Long studentId, String fileName, String fileType, Long fileSize,
+                            LocalDateTime uploadedAt, List<String> extractedSkills, String extractedText) {
         this.id = id;
         this.studentId = studentId;
         this.fileName = fileName;
@@ -24,6 +30,7 @@ public class StudentResumeDto {
         this.fileSize = fileSize;
         this.uploadedAt = uploadedAt;
         this.extractedSkills = extractedSkills;
+        this.extractedText = extractedText;
     }
 
     public Long getId() { return id; }
@@ -40,6 +47,8 @@ public class StudentResumeDto {
     public void setUploadedAt(LocalDateTime uploadedAt) { this.uploadedAt = uploadedAt; }
     public List<String> getExtractedSkills() { return extractedSkills; }
     public void setExtractedSkills(List<String> extractedSkills) { this.extractedSkills = extractedSkills; }
+    public String getExtractedText() { return extractedText; }
+    public void setExtractedText(String extractedText) { this.extractedText = extractedText; }
 
     public static Builder builder() { return new Builder(); }
 
@@ -51,6 +60,7 @@ public class StudentResumeDto {
         private Long fileSize;
         private LocalDateTime uploadedAt;
         private List<String> extractedSkills;
+        private String extractedText;
 
         public Builder id(Long id) { this.id = id; return this; }
         public Builder studentId(Long studentId) { this.studentId = studentId; return this; }
@@ -59,8 +69,9 @@ public class StudentResumeDto {
         public Builder fileSize(Long fileSize) { this.fileSize = fileSize; return this; }
         public Builder uploadedAt(LocalDateTime uploadedAt) { this.uploadedAt = uploadedAt; return this; }
         public Builder extractedSkills(List<String> extractedSkills) { this.extractedSkills = extractedSkills; return this; }
+        public Builder extractedText(String extractedText) { this.extractedText = extractedText; return this; }
         public StudentResumeDto build() {
-            return new StudentResumeDto(id, studentId, fileName, fileType, fileSize, uploadedAt, extractedSkills);
+            return new StudentResumeDto(id, studentId, fileName, fileType, fileSize, uploadedAt, extractedSkills, extractedText);
         }
     }
 }

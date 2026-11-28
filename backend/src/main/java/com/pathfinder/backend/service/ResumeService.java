@@ -521,6 +521,7 @@ public class ResumeService {
                 .fileSize(resume.getFileSize())
                 .uploadedAt(resume.getUploadedAt())
                 .extractedSkills(skills)
+                .extractedText(resume.getExtractedText())
                 .build();
     }
 

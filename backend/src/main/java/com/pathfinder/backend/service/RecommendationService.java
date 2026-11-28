@@ -37,7 +37,7 @@ public class RecommendationService {
             List<String> missingSkills = new ArrayList<>();
 
             for (String requiredSkill : requiredSkills) {
-                if (studentSkills.contains(requiredSkill.toLowerCase(Locale.ROOT))) {
+                if (matchSkill(requiredSkill, studentSkills)) {
                     matchedSkills.add(requiredSkill);
                 } else {
                     missingSkills.add(requiredSkill);
@@ -74,5 +74,24 @@ public class RecommendationService {
             }
         }
         return new ArrayList<>(uniqueSkills.values());
+    }
+
+    private boolean matchSkill(String requiredSkill, Set<String> studentSkills) {
+        if (requiredSkill == null || requiredSkill.isBlank()) return false;
+        String req = requiredSkill.trim().toLowerCase(Locale.ROOT);
+        if (studentSkills.contains(req)) return true;
+
+        String strippedReq = req.replaceAll("[^a-z0-9]", "");
+        for (String s : studentSkills) {
+            String strippedS = s.replaceAll("[^a-z0-9]", "");
+            if (!strippedReq.isBlank() && strippedReq.equals(strippedS)) return true;
+            if (s.contains(req) || req.contains(s)) return true;
+            if ((req.equals("rest apis") || req.equals("rest api")) && (s.contains("rest") || s.contains("api"))) return true;
+            if ((req.equals("postgresql") || req.equals("postgres")) && (s.contains("postgres") || s.contains("psql"))) return true;
+            if ((req.equals("spring boot") || req.equals("spring")) && (s.contains("spring") || s.contains("springboot"))) return true;
+            if ((req.equals("react") || req.equals("reactjs")) && s.contains("react")) return true;
+            if ((req.equals("typescript") || req.equals("ts")) && s.contains("typescript")) return true;
+        }
+        return false;
     }
 }

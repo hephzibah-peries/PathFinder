@@ -1,5 +1,17 @@
 import { useState, useEffect } from 'react';
-import { internshipApi, resumeApi, applicationApi, mlApi, Internship, StudentResume, MlMatchResponse, MlBatchItem } from '../../services/api';
+import { Link } from 'react-router-dom';
+import {
+  internshipApi,
+  resumeApi,
+  studentApi,
+  applicationApi,
+  mlApi,
+  Internship,
+  StudentResume,
+  StudentProfile,
+  MlMatchResponse,
+  MlBatchItem,
+} from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 const ROOTCODE_SAMPLE_INTERNSHIP: Internship = {
@@ -21,9 +33,13 @@ export default function InternshipSearch() {
   const { token } = useAuth();
   const [internshipsList, setInternshipsList] = useState<Internship[]>([]);
   const [resumes, setResumes] = useState<StudentResume[]>([]);
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [appliedIds, setAppliedIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Active CV selection for matching ('all_skills' or resumeId string)
+  const [selectedCvKey, setSelectedCvKey] = useState<string>('default');
 
   // Dual search queries
   const [roleSearch, setRoleSearch] = useState('');
@@ -38,6 +54,7 @@ export default function InternshipSearch() {
 
   // ML match scores and sorting
   const [mlScores, setMlScores] = useState<Record<number, MlMatchResponse>>({});
+  const [scoresLoading, setScoresLoading] = useState(false);
   const [sortByAiMatch, setSortByAiMatch] = useState(false);
 
   useEffect(() => {
@@ -46,22 +63,38 @@ export default function InternshipSearch() {
         setLoading(true);
         setError(null);
 
-        const [internshipsData, resumesData, myAppsData] = await Promise.allSettled([
+        const [internshipsData, resumesData, profileData, myAppsData] = await Promise.allSettled([
           internshipApi.getAll(token || undefined),
           resumeApi.getMyResumes(),
+          studentApi.getProfile(),
           applicationApi.getMyApplications(),
         ]);
 
         if (internshipsData.status === 'fulfilled') {
           setInternshipsList(internshipsData.value || []);
         }
+        let fetchedResumes: StudentResume[] = [];
         if (resumesData.status === 'fulfilled') {
-          const list = resumesData.value || [];
-          setResumes(list);
-          if (list.length > 0) {
-            setSelectedResumeId(list[0].id);
-          }
+          fetchedResumes = resumesData.value || [];
+          setResumes(fetchedResumes);
         }
+        let fetchedProfile: StudentProfile | null = null;
+        if (profileData.status === 'fulfilled') {
+          fetchedProfile = profileData.value || null;
+          setProfile(fetchedProfile);
+        }
+
+        // Initialize active CV selection
+        if (fetchedResumes.length > 0) {
+          const firstId = fetchedResumes[0].id.toString();
+          setSelectedCvKey(firstId);
+          setSelectedResumeId(fetchedResumes[0].id);
+        } else if (fetchedProfile?.skills && fetchedProfile.skills.trim().length > 0) {
+          setSelectedCvKey('all_skills');
+        } else {
+          setSelectedCvKey('none');
+        }
+
         if (myAppsData.status === 'fulfilled') {
           const ids = new Set((myAppsData.value || []).map((a) => a.internshipId));
           setAppliedIds(ids);
@@ -80,14 +113,48 @@ export default function InternshipSearch() {
   const activePostings: Internship[] =
     internshipsList.length > 0 ? internshipsList : [ROOTCODE_SAMPLE_INTERNSHIP];
 
-  // Load AI Match scores when postings or selected resume changes
+  const hasResumes = resumes.length > 0;
+  const hasProfileSkills = Boolean(profile?.skills && profile.skills.trim().length > 0);
+  const hasCandidateData = hasResumes || hasProfileSkills;
+
+  // Derive human-readable label for evaluated CV
+  const activeResumeObj = resumes.find((r) => r.id.toString() === selectedCvKey);
+  const activeCvLabel =
+    selectedCvKey === 'all_skills'
+      ? 'All Profile Skills'
+      : activeResumeObj?.fileName || (resumes.length > 0 ? resumes[0].fileName : 'Profile Skills');
+
+  // Load AI Match scores when postings, selected resume, or skills change
   useEffect(() => {
     async function loadMlScores() {
       if (activePostings.length === 0) return;
-      const activeResume = resumes.find((r) => r.id === selectedResumeId) || resumes[0];
-      const cvText = activeResume ? `${activeResume.fileName} Computer Science Engineering` : 'Software Engineering Student';
+      if (!hasCandidateData || selectedCvKey === 'none') {
+        setMlScores({});
+        return;
+      }
+
+      let cvText = '';
+      if (selectedCvKey === 'all_skills') {
+        cvText = profile?.skills || '';
+      } else {
+        const curResume = resumes.find((r) => r.id.toString() === selectedCvKey) || resumes[0];
+        if (curResume) {
+          const textPart = curResume.extractedText || '';
+          const skillsPart = (curResume.extractedSkills || []).join(', ');
+          const profilePart = profile?.skills || '';
+          cvText = [textPart, skillsPart, profilePart].filter(Boolean).join('\n\n') || curResume.fileName;
+        } else {
+          cvText = profile?.skills || '';
+        }
+      }
+
+      if (!cvText.trim()) {
+        setMlScores({});
+        return;
+      }
 
       try {
+        setScoresLoading(true);
         const items: MlBatchItem[] = activePostings.map((p) => ({
           id: p.id,
           title: p.title,
@@ -109,11 +176,13 @@ export default function InternshipSearch() {
         setMlScores(scoreMap);
       } catch (err) {
         console.warn('Could not load ML scores:', err);
+      } finally {
+        setScoresLoading(false);
       }
     }
 
     loadMlScores();
-  }, [internshipsList.length, resumes.length, selectedResumeId]);
+  }, [activePostings.length, resumes.length, selectedCvKey, profile?.skills, hasCandidateData]);
 
   // Filter listings by Role / Position and Company Name
   const rawFiltered = activePostings.filter((item) => {
@@ -133,8 +202,8 @@ export default function InternshipSearch() {
 
   const filteredPostings = sortByAiMatch
     ? [...rawFiltered].sort((a, b) => {
-        const scoreA = mlScores[a.id]?.shortlistProbability ?? 50;
-        const scoreB = mlScores[b.id]?.shortlistProbability ?? 50;
+        const scoreA = mlScores[a.id]?.shortlistProbability ?? 0;
+        const scoreB = mlScores[b.id]?.shortlistProbability ?? 0;
         return scoreB - scoreA;
       })
     : rawFiltered;
@@ -143,7 +212,16 @@ export default function InternshipSearch() {
     setApplyModalItem({ companyName, position });
     setAppSuccessMessage(null);
     setAppErrorMessage(null);
-    if (resumes.length > 0 && !selectedResumeId) {
+
+    // Pre-select the CV currently chosen in the selector bar
+    if (selectedCvKey !== 'all_skills' && selectedCvKey !== 'none') {
+      const matchId = Number(selectedCvKey);
+      if (!isNaN(matchId) && resumes.some((r) => r.id === matchId)) {
+        setSelectedResumeId(matchId);
+        return;
+      }
+    }
+    if (resumes.length > 0) {
       setSelectedResumeId(resumes[0].id);
     }
   };
@@ -174,12 +252,102 @@ export default function InternshipSearch() {
       {/* ── Page Title ── */}
       <div>
         <h1 className="font-serif text-3xl font-bold text-[#2B1B17] tracking-tight">Explore Internships</h1>
-        <p className="text-base text-[#7A6A65] mt-1">Browse company postings and apply with your preferred resume</p>
+        <p className="text-base text-[#7A6A65] mt-1">Browse company postings and match directly with your uploaded resumes</p>
       </div>
 
       {error && (
         <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-900">
           {error}
+        </div>
+      )}
+
+      {/* ── Active CV Selector Bar ── */}
+      {hasResumes ? (
+        <div className="card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#E5D5CE]">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#7A6A65] font-semibold">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FDF2ED] text-[#7A4B43] shrink-0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </div>
+            <span className="text-[#2B1B17] font-bold">Matching against:</span>
+            <div className="relative inline-block max-w-full">
+              <select
+                value={selectedCvKey}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedCvKey(val);
+                  if (val !== 'all_skills') {
+                    setSelectedResumeId(Number(val));
+                  }
+                }}
+                className="form-input py-1.5 pl-3 pr-8 text-xs font-bold text-[#2B1B17] bg-[#FAF6F4] border-[#E5D5CE] rounded-xl cursor-pointer hover:border-[#7A4B43] focus:ring-[#7A4B43]"
+              >
+                {resumes.map((r) => (
+                  <option key={r.id} value={r.id.toString()}>
+                    {r.fileName} {r.uploadedAt ? `(Uploaded ${new Date(r.uploadedAt).toLocaleDateString()})` : ''}
+                  </option>
+                ))}
+                {hasProfileSkills && (
+                  <option value="all_skills">
+                    All Profile Skills ({profile?.skills?.split(',').filter(Boolean).length || 0} skills)
+                  </option>
+                )}
+              </select>
+            </div>
+            {scoresLoading && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-[#7A4B43]">
+                <div className="h-3 w-3 animate-spin rounded-full border-2 border-[#7A4B43] border-t-transparent" />
+                <span>Re-scoring...</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[#7A6A65]">
+            <span className="font-semibold text-[#7A4B43]">{resumes.length}</span> {resumes.length === 1 ? 'CV on file' : 'CVs on file'}
+            {selectedCvKey !== 'all_skills' && activeResumeObj?.extractedSkills && activeResumeObj.extractedSkills.length > 0 && (
+              <span className="text-[11px] text-[#2D6A4F] font-semibold">
+                • {activeResumeObj.extractedSkills.length} skills detected
+              </span>
+            )}
+            <Link to="/student/profile" className="ml-2 text-xs font-semibold text-[#7A4B43] hover:underline">
+              Manage CVs →
+            </Link>
+          </div>
+        </div>
+      ) : hasProfileSkills ? (
+        <div className="card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#7A6A65] bg-[#FAF6F4] border border-[#E5D5CE]">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[#2B1B17]">Matching against:</span>
+            <span className="rounded-lg bg-white border border-[#E5D5CE] px-2.5 py-1 font-bold text-[#7A4B43]">
+              All Profile Skills ({profile?.skills?.split(',').filter(Boolean).length} skills)
+            </span>
+          </div>
+          <Link to="/student/profile" className="text-[#7A4B43] hover:underline font-semibold">
+            + Upload targeted CV for document-level matching →
+          </Link>
+        </div>
+      ) : (
+        <div className="card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF6F4] border border-dashed border-[#E5D5CE]">
+          <div className="flex items-center gap-2.5 text-xs text-[#7A6A65]">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FDF2ED] text-[#7A4B43] shrink-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+            </div>
+            <span>No CV or skills on file yet. Upload your resume to unlock accurate, live AI match percentages.</span>
+          </div>
+          <Link
+            to="/student/profile"
+            className="btn btn-primary px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+          >
+            Upload CV in Profile →
+          </Link>
         </div>
       )}
 
@@ -251,15 +419,17 @@ export default function InternshipSearch() {
         <span className="text-xs font-semibold text-[#7A6A65]">
           Showing {filteredPostings.length} {filteredPostings.length === 1 ? 'opening' : 'openings'}
         </span>
-        <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#7A4B43] select-none bg-white px-3 py-1.5 rounded-xl border border-[#E5D5CE] shadow-2xs hover:bg-[#FAF6F4] transition-colors">
-          <input
-            type="checkbox"
-            checked={sortByAiMatch}
-            onChange={(e) => setSortByAiMatch(e.target.checked)}
-            className="rounded border-[#D6C1B8] text-[#7A4B43] focus:ring-[#7A4B43]"
-          />
-          <span>Sort by AI Match</span>
-        </label>
+        {hasCandidateData && (
+          <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#7A4B43] select-none bg-white px-3 py-1.5 rounded-xl border border-[#E5D5CE] shadow-2xs hover:bg-[#FAF6F4] transition-colors">
+            <input
+              type="checkbox"
+              checked={sortByAiMatch}
+              onChange={(e) => setSortByAiMatch(e.target.checked)}
+              className="rounded border-[#D6C1B8] text-[#7A4B43] focus:ring-[#7A4B43]"
+            />
+            <span>Sort by AI Match</span>
+          </label>
+        )}
       </div>
 
       {/* ── Internship Cards Stream ── */}
@@ -311,7 +481,7 @@ export default function InternshipSearch() {
               <div key={item.id} className="card p-6 hover:border-[#D6C1B8] transition-all space-y-4">
                 {/* Header: Company Name, Role Title, Details */}
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span className="font-serif text-sm font-bold uppercase tracking-wider text-[#7A4B43]">
                       {displayCompany}
                     </span>
@@ -319,27 +489,50 @@ export default function InternshipSearch() {
                     <span className="inline-flex items-center rounded-md bg-[#FAF6F4] border border-[#E5D5CE] px-2 py-0.5 text-xs font-semibold text-[#7A6A65]">
                       {displayWorkMode}
                     </span>
-                    {mlScore && (
-                      <span
-                        title={`AI Match: ${mlScore.shortlistProbability}% (${mlScore.fitCategory})\nSemantic Score: ${mlScore.semanticScore}%`}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border transition-colors ${
-                          mlScore.shortlistProbability >= 75
-                            ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                            : mlScore.shortlistProbability >= 50
-                            ? 'bg-amber-50 text-amber-900 border-amber-300'
-                            : 'bg-stone-50 text-stone-700 border-stone-200'
-                        }`}
+
+                    {/* Accurate Match Badge or Neutral Upload CV Badge */}
+                    {hasCandidateData ? (
+                      mlScore !== undefined ? (
+                        <span
+                          title={`AI Match: ${Math.round(mlScore.shortlistProbability)}% (${mlScore.fitCategory})\nEvaluated with: ${activeCvLabel}\nMatched Skills: ${mlScore.matchedSkills?.join(', ') || 'None'}\nMissing Skills: ${mlScore.missingSkills?.join(', ') || 'None'}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold border transition-colors ${
+                            mlScore.shortlistProbability >= 75
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                              : mlScore.shortlistProbability >= 40
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : 'bg-stone-100 text-stone-700 border-stone-300'
+                          }`}
+                        >
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                          </svg>
+                          <span>{Math.round(mlScore.shortlistProbability)}% Match</span>
+                          <span className="text-[10px] font-medium opacity-80 truncate max-w-[130px]">• {activeCvLabel}</span>
+                        </span>
+                      ) : null
+                    ) : (
+                      <Link
+                        to="/student/profile"
+                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-[#FAF6F4] text-[#7A6A65] border border-[#E5D5CE] hover:border-[#7A4B43] hover:text-[#7A4B43] transition-colors"
+                        title="Upload a CV or add skills to your profile to calculate match scores"
                       >
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
                         </svg>
-                        <span>{mlScore.shortlistProbability}% Match</span>
-                      </span>
+                        <span>Upload CV to check match</span>
+                      </Link>
                     )}
                   </div>
 
                   <h2 className="font-serif text-2xl font-bold text-[#2B1B17]">
-                    {displayTitle}
+                    <Link
+                      to={`/student/internships/${item.id}`}
+                      className="hover:text-[#7A4B43] transition-colors"
+                    >
+                      {displayTitle}
+                    </Link>
                   </h2>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-[#7A6A65] pt-0.5">
@@ -397,13 +590,20 @@ export default function InternshipSearch() {
                   </div>
                 </div>
 
-                {/* Action Footer: Deadline, Apply */}
+                {/* Action Footer: Deadline, View Details, Apply */}
                 <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between border-t border-[#E5D5CE] pt-3 gap-3">
                   <span className="text-sm text-[#7A6A65]">
                     Application Deadline: <span className="font-semibold text-[#2B1B17]">{item.deadline || 'Rolling basis'}</span>
                   </span>
 
-                  <div className="flex items-center">
+                  <div className="flex items-center gap-3">
+                    <Link
+                      to={`/student/internships/${item.id}`}
+                      className="btn btn-ghost px-4 py-2 text-xs font-semibold text-[#7A4B43] hover:text-[#5e3831]"
+                    >
+                      View Details →
+                    </Link>
+
                     {isAlreadyApplied ? (
                       <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-2 text-xs font-bold text-emerald-900">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -427,7 +627,7 @@ export default function InternshipSearch() {
         )}
       </div>
 
-      {/* ── Clean Apply Modal with CV Selection ── */}
+      {/* ── Clean Apply Modal with Pre-selected Matched CV ── */}
       {applyModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B1B17]/45 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-2xl border border-[#E5D5CE] bg-white p-7 shadow-xl space-y-5">
@@ -468,33 +668,46 @@ export default function InternshipSearch() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {resumes.map((r) => (
-                    <label
-                      key={r.id}
-                      className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors ${
-                        selectedResumeId === r.id
-                          ? 'border-[#7A4B43] bg-[#FDF2ED] text-[#2B1B17]'
-                          : 'border-[#E5D5CE] bg-white text-[#7A6A65] hover:bg-[#FAF6F4]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <input
-                          type="radio"
-                          name="resumeSelect"
-                          checked={selectedResumeId === r.id}
-                          onChange={() => setSelectedResumeId(r.id)}
-                          className="text-[#7A4B43] focus:ring-[#7A4B43]"
-                        />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-bold text-[#2B1B17]">{r.fileName}</div>
-                          <div className="text-xs text-[#7A6A65]">
-                            Uploaded {new Date(r.uploadedAt).toLocaleDateString()}
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {resumes.map((r) => {
+                    const isMatchedCV = selectedCvKey === r.id.toString();
+                    const isSelected = selectedResumeId === r.id;
+
+                    return (
+                      <label
+                        key={r.id}
+                        className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'border-[#7A4B43] bg-[#FDF2ED] text-[#2B1B17] shadow-2xs'
+                            : 'border-[#E5D5CE] bg-white text-[#7A6A65] hover:bg-[#FAF6F4]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <input
+                            type="radio"
+                            name="resumeSelect"
+                            checked={isSelected}
+                            onChange={() => setSelectedResumeId(r.id)}
+                            className="text-[#7A4B43] focus:ring-[#7A4B43]"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-bold text-[#2B1B17]">{r.fileName}</span>
+                              {isMatchedCV && (
+                                <span className="inline-flex items-center rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 px-1.5 py-0.5 text-[10px] font-bold">
+                                  Matched on Explore
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#7A6A65] mt-0.5">
+                              Uploaded {new Date(r.uploadedAt).toLocaleDateString()}
+                              {r.extractedSkills && r.extractedSkills.length > 0 && ` • ${r.extractedSkills.length} skills detected`}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </label>
-                  ))}
+                      </label>
+                    );
+                  })}
                 </div>
               )}
             </div>

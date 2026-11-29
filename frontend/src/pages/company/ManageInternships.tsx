@@ -55,7 +55,6 @@ export default function ManageInternships() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [modalInitialData, setModalInitialData] = useState<Partial<Internship> | null>(null);
-  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
 
   const [internships, setInternships] = useState<Internship[]>([]);
   const [applicationsMap, setApplicationsMap] = useState<Record<number, Application[]>>({});
@@ -99,7 +98,6 @@ export default function ManageInternships() {
   useEffect(() => {
     if (searchParams.get('post') === 'true') {
       setModalInitialData(null);
-      setModalMode('create');
       setIsPostModalOpen(true);
       searchParams.delete('post');
       setSearchParams(searchParams, { replace: true });
@@ -174,13 +172,6 @@ export default function ManageInternships() {
 
   const openCreateModal = () => {
     setModalInitialData(null);
-    setModalMode('create');
-    setIsPostModalOpen(true);
-  };
-
-  const openEditModal = (job: Internship) => {
-    setModalInitialData(job);
-    setModalMode('edit');
     setIsPostModalOpen(true);
   };
 
@@ -193,7 +184,6 @@ export default function ManageInternships() {
       requirements: tpl.requirements,
       description: tpl.description,
     });
-    setModalMode('create');
     setIsPostModalOpen(true);
   };
 
@@ -453,8 +443,7 @@ export default function ManageInternships() {
                     <th className="px-6 py-4">Role Title & Tech Stack</th>
                     <th className="px-6 py-4">Location & Mode</th>
                     <th className="px-6 py-4">Candidates</th>
-                    <th className="px-6 py-4">Live Status</th>
-                    <th className="px-6 py-4 text-right">Quick Actions</th>
+                    <th className="px-6 py-4 text-right">Live Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5D5CE]/70">
@@ -520,7 +509,7 @@ export default function ManageInternships() {
                         <td className="px-6 py-4">
                           <Link
                             to={`/company/applicants?internshipId=${job.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5CE] bg-[#FDF2ED] px-3 py-1 text-xs font-bold text-[#7A4B43] hover:bg-[#7A4B43] hover:text-white transition-colors"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5CE] bg-[#FDF2ED] px-3.5 py-1.5 text-xs font-bold text-[#7A4B43] hover:bg-[#7A4B43] hover:text-white transition-colors shadow-2xs"
                           >
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -531,7 +520,7 @@ export default function ManageInternships() {
                         </td>
 
                         {/* Status Toggle */}
-                        <td className="px-6 py-4">
+                        <td className="px-6 py-4 text-right">
                           <select
                             value={status}
                             onChange={(e) => saveStatus(job.id, e.target.value as InternshipStatus)}
@@ -547,24 +536,6 @@ export default function ManageInternships() {
                             <option value="Paused">● Paused</option>
                             <option value="Closed">● Closed</option>
                           </select>
-                        </td>
-
-                        {/* Actions */}
-                        <td className="px-6 py-4 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              onClick={() => openEditModal(job)}
-                              className="rounded-lg border border-[#E5D5CE] bg-white px-3 py-1.5 text-xs font-bold text-[#2B1B17] hover:bg-[#FAF6F4] hover:text-[#7A4B43] transition-colors"
-                            >
-                              Edit
-                            </button>
-                            <Link
-                              to={`/company/applicants?internshipId=${job.id}`}
-                              className="rounded-lg bg-[#7A4B43] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#5C3832] transition-colors shadow-xs"
-                            >
-                              View Applicants &rarr;
-                            </Link>
-                          </div>
                         </td>
                       </tr>
                     );
@@ -627,7 +598,7 @@ export default function ManageInternships() {
         </div>
       </div>
 
-      {/* ── Post / Edit Internship Modal ── */}
+      {/* ── Post Internship Modal ── */}
       <PostInternshipModal
         open={isPostModalOpen}
         onClose={() => {
@@ -636,7 +607,6 @@ export default function ManageInternships() {
         }}
         onCreated={handleCreated}
         initialData={modalInitialData}
-        mode={modalMode}
       />
     </div>
   );

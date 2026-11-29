@@ -79,7 +79,6 @@ export default function CompanyProfile() {
   const [error, setError] = useState<string | null>(null);
 
   // Logo / Profile Image State & Refs
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const modalFileInputRef = useRef<HTMLInputElement>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -297,78 +296,18 @@ export default function CompanyProfile() {
 
       <div className="card flex items-center justify-between bg-gradient-to-br from-[#FAF6F4] to-white">
         <div className="flex items-center gap-5">
-          {/* Avatar Box with Logo / Initials Badge and Upload Overlay */}
-          <div className="relative group">
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="relative flex h-20 w-20 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#7A4B43] text-2xl font-bold text-white shadow-sm border-2 border-[#E5D5CE] transition-all hover:ring-2 hover:ring-[#7A4B43]/40"
-              title="Click to upload or change company logo"
-            >
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt={name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span>{avatar}</span>
-              )}
-
-              {/* Hover Camera Overlay */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                  <circle cx="12" cy="13" r="4" />
-                </svg>
-                <span className="text-[10px] font-bold text-white mt-0.5">Upload</span>
-              </div>
-
-              {/* Uploading Spinner Overlay */}
-              {uploadingLogo && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-[11px] font-bold">
-                  Saving...
-                </div>
-              )}
-            </div>
-
-            {/* Corner camera indicator badge */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingLogo}
-              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white border border-[#E5D5CE] text-[#7A4B43] shadow-xs hover:bg-[#FDF2ED] transition-colors disabled:opacity-50"
-              title="Change logo"
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                <circle cx="12" cy="13" r="4" />
-              </svg>
-            </button>
-
-            {logoUrl && (
-              <button
-                type="button"
-                onClick={handleRemoveLogo}
-                disabled={uploadingLogo}
-                className="mt-1.5 text-center w-full text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline block"
-                title="Remove company logo"
-              >
-                Remove
-              </button>
+          {/* Avatar Box with Logo / Initials Badge (Display-Only) */}
+          <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7A4B43] text-2xl font-bold text-white shadow-sm border-2 border-[#E5D5CE]">
+            {logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span>{avatar}</span>
             )}
           </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/jpg,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) handleLogoFile(file);
-              e.target.value = '';
-            }}
-          />
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="m-0 font-serif text-3xl font-bold text-[#2B1B17]">{name}</h1>
@@ -616,15 +555,17 @@ export default function CompanyProfile() {
                     <button
                       type="button"
                       onClick={() => modalFileInputRef.current?.click()}
-                      className="rounded-lg border border-[#E5D5CE] bg-white px-3.5 py-2 text-xs font-semibold text-[#2B1B17] hover:bg-[#FAF6F4] hover:border-[#D6C1B8] shadow-2xs transition-all"
+                      disabled={uploadingLogo}
+                      className="rounded-lg border border-[#E5D5CE] bg-white px-3.5 py-2 text-xs font-semibold text-[#2B1B17] hover:bg-[#FAF6F4] hover:border-[#D6C1B8] shadow-2xs transition-all disabled:opacity-50"
                     >
-                      {logoUrl ? 'Change Photo' : 'Upload Logo'}
+                      {uploadingLogo ? 'Saving...' : (logoUrl ? 'Change Photo' : 'Upload Logo')}
                     </button>
                     {logoUrl && (
                       <button
                         type="button"
                         onClick={handleRemoveLogo}
-                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline transition-colors"
+                        disabled={uploadingLogo}
+                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline transition-colors disabled:opacity-50"
                       >
                         Remove
                       </button>

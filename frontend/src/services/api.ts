@@ -106,6 +106,9 @@ export interface Application {
   resumeFileName?: string;
   status: string;
   appliedAt?: string;
+  matchScore?: number | null;
+  matchedSkills?: string[];
+  missingSkills?: string[];
 }
 
 export interface Notification {

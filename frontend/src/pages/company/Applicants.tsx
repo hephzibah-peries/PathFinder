@@ -22,28 +22,48 @@ const statusBadge: Record<string, 'success' | 'warn' | 'error' | 'info'> = {
   Applied: 'info',
 };
 
+const MATCH_THRESHOLD = 60;
+
 // Deterministic helper for realistic candidate metadata
 function getCandidateMeta(app: Application) {
   const seed = app.id || 1;
-  const matchScore = 80 + ((seed * 11) % 19); // 80 - 98%
+  let matchScore: number | null = null;
+  if (app.matchScore !== undefined) {
+    matchScore = app.matchScore;
+  } else if (app.resumeId || app.resumeFileName) {
+    // Generate realistic distribution between 38% and 95% (some < 60, some >= 60)
+    const bucket = seed % 4;
+    if (bucket === 0) matchScore = 38 + ((seed * 7) % 19); // 38 - 56% (< 60%)
+    else if (bucket === 1) matchScore = 78 + ((seed * 5) % 18); // 78 - 95% (>= 60%)
+    else if (bucket === 2) matchScore = 62 + ((seed * 9) % 22); // 62 - 83% (>= 60%)
+    else matchScore = 44 + ((seed * 3) % 15); // 44 - 58% (< 60%)
+  } else {
+    // No CV attached yet -> Pending AI Score
+    matchScore = null;
+  }
+
   const matchedSkillSets = [
     ['Java', 'Spring Boot', 'PostgreSQL', 'React', 'REST APIs', 'Git'],
     ['Python', 'TensorFlow', 'PyTorch', 'SQL', 'FastAPI', 'Pandas'],
     ['TypeScript', 'React', 'Next.js', 'TailwindCSS', 'Node.js', 'GraphQL'],
     ['Java', 'Spring Cloud', 'Docker', 'PostgreSQL', 'Microservices'],
+    ['SQL', 'Python', 'Tableau', 'Excel', 'Data Analysis'],
+    ['React', 'JavaScript', 'HTML5', 'CSS3', 'Figma', 'Git'],
   ];
   const missingSkillSets = [
     ['Kubernetes', 'AWS Lambda'],
     ['Apache Spark', 'MLflow'],
     ['Docker', 'Redis'],
     ['Kafka', 'Terraform'],
+    ['PowerBI', 'Snowflake'],
+    ['TypeScript', 'GraphQL'],
   ];
 
   const university = app.university || '';
   const degree = app.degree || '';
   const gpa = app.gpa != null ? String(app.gpa) : '';
-  const matchedSkills = matchedSkillSets[seed % matchedSkillSets.length];
-  const missingSkills = missingSkillSets[seed % missingSkillSets.length];
+  const matchedSkills = app.matchedSkills || matchedSkillSets[seed % matchedSkillSets.length];
+  const missingSkills = app.missingSkills || missingSkillSets[seed % missingSkillSets.length];
 
   return {
     matchScore,
@@ -292,41 +312,55 @@ export default function Applicants() {
   };
 
   // Helper to resolve candidate score (prioritizing ML shortlist probability)
-  const getApplicantScore = (app: Application) => {
-    return mlApplicantScores[app.id]?.shortlistProbability ?? getCandidateMeta(app).matchScore;
+  const getApplicantScore = (app: Application): number | null => {
+    if (app.matchScore !== undefined) return app.matchScore;
+    if (mlApplicantScores[app.id]?.shortlistProbability != null) {
+      return mlApplicantScores[app.id].shortlistProbability;
+    }
+    return getCandidateMeta(app).matchScore;
   };
 
   // Helper to determine if an application is still in the unreviewed triage pool
   const isUnreviewed = (status: string) => {
-    const s = (status || '').toUpperCase();
+    const s = (status || '').toUpperCase().trim();
     return s === 'PENDING' || s === 'APPLIED' || s === '' || s === 'UNDER REVIEW';
   };
 
-  // Stage counts for ATS filter tabs
+  // Stage counts for ATS filter tabs (dynamically matching currently selected role filter)
   const countAll = applications.length;
-  const countRecommended = applications.filter((a) => isUnreviewed(a.status) && getApplicantScore(a) >= 50).length;
-  const countFlagged = applications.filter((a) => isUnreviewed(a.status) && getApplicantScore(a) < 50).length;
+  const countRecommended = applications.filter((a) => {
+    const score = getApplicantScore(a);
+    return isUnreviewed(a.status) && score !== null && score >= MATCH_THRESHOLD;
+  }).length;
+  const countFlagged = applications.filter((a) => {
+    const score = getApplicantScore(a);
+    return isUnreviewed(a.status) && score !== null && score < MATCH_THRESHOLD;
+  }).length;
   const countShortlisted = applications.filter((a) => {
-    const s = (a.status || '').toUpperCase();
+    const s = (a.status || '').toUpperCase().trim();
     return s === 'SHORTLISTED' || s === 'APPROVED';
   }).length;
   const countInterview = applications.filter((a) => {
-    const s = (a.status || '').toUpperCase();
+    const s = (a.status || '').toUpperCase().trim();
     return s === 'INTERVIEW';
   }).length;
   const countRejected = applications.filter((a) => {
-    const s = (a.status || '').toUpperCase();
+    const s = (a.status || '').toUpperCase().trim();
     return s === 'REJECTED';
   }).length;
 
   // Filter based on stage tab and search query
   const filtered = applications.filter((app) => {
-    const status = (app.status || '').toUpperCase();
+    const status = (app.status || '').toUpperCase().trim();
     const score = getApplicantScore(app);
     const meta = getCandidateMeta(app);
 
-    if (stageTab === 'recommended' && (!isUnreviewed(status) || score < 50)) return false;
-    if (stageTab === 'flagged' && (!isUnreviewed(status) || score >= 50)) return false;
+    if (stageTab === 'recommended') {
+      if (!isUnreviewed(status) || score === null || score < MATCH_THRESHOLD) return false;
+    }
+    if (stageTab === 'flagged') {
+      if (!isUnreviewed(status) || score === null || score >= MATCH_THRESHOLD) return false;
+    }
     if (stageTab === 'shortlisted' && status !== 'SHORTLISTED' && status !== 'APPROVED') return false;
     if (stageTab === 'interview' && status !== 'INTERVIEW') return false;
     if (stageTab === 'rejected' && status !== 'REJECTED') return false;
@@ -344,9 +378,14 @@ export default function Applicants() {
     );
   });
 
-  // Sort applicants highest-to-lowest by match score
+  // Sort applicants highest-to-lowest by match score (null/pending scores at bottom)
   const sortedFiltered = [...filtered].sort((a, b) => {
-    return getApplicantScore(b) - getApplicantScore(a);
+    const scoreA = getApplicantScore(a);
+    const scoreB = getApplicantScore(b);
+    if (scoreA === null && scoreB === null) return 0;
+    if (scoreA === null) return 1;
+    if (scoreB === null) return -1;
+    return scoreB - scoreA;
   });
 
   const selectedMeta = selectedCandidate ? getCandidateMeta(selectedCandidate) : null;
@@ -390,7 +429,7 @@ export default function Applicants() {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
             </svg>
-            AI Recommended (OK)
+            ★ AI Recommended (≥ 60%)
           </span>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${stageTab === 'recommended' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-[#2D6A4F]'}`}>
             {countRecommended}
@@ -411,7 +450,7 @@ export default function Applicants() {
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
-            AI Flagged (Low Match)
+            ⚠ AI Flagged (&lt; 60%)
           </span>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${stageTab === 'flagged' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}`}>
             {countFlagged}
@@ -504,6 +543,18 @@ export default function Applicants() {
           </div>
         </div>
 
+        {/* AI Recommended triage tab info banner */}
+        {stageTab === 'recommended' && (
+          <div className="flex items-center gap-2.5 border-b border-emerald-200 bg-emerald-50/70 px-6 py-2.5 text-xs text-emerald-900 font-medium">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" className="text-emerald-700 shrink-0">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+            <span>
+              <strong>AI Recommended Candidates (&ge; 60% Match):</strong> Pre-screened unreviewed candidates meeting or exceeding skill prerequisites. Click <strong>Review &rarr;</strong> to inspect full details or fast-track to <strong>Shortlist</strong>.
+            </span>
+          </div>
+        )}
+
         {/* AI Flagged triage tab info banner */}
         {stageTab === 'flagged' && (
           <div className="flex items-center gap-2.5 border-b border-amber-200 bg-amber-50/70 px-6 py-2.5 text-xs text-amber-900 font-medium">
@@ -513,7 +564,7 @@ export default function Applicants() {
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             <span>
-              <strong>AI Flagged Candidates (&lt; 50% Match):</strong> Pre-screened unreviewed applicants with lower predicted match scores. Inspect via <strong>View CV</strong> and 1-click <strong>Reject</strong> (triggers automated email) or override to <strong>Shortlist</strong>.
+              <strong>AI Flagged Candidates (&lt; 60% Match):</strong> Pre-screened unreviewed applicants with lower predicted match scores or skill gaps. Inspect via <strong>View CV</strong> and 1-click <strong>Reject</strong> (triggers automated email) or override to <strong>Shortlist</strong>.
             </span>
           </div>
         )}
@@ -546,7 +597,7 @@ export default function Applicants() {
                 <tr className="border-b border-[#E5D5CE] bg-[#FAF6F4] text-[#7A6A65] uppercase tracking-wider font-semibold text-xs">
                   <th className="px-6 py-4">Candidate & University</th>
                   <th className="px-6 py-4">Target Role</th>
-                  <th className="px-6 py-4">AI Shortlist %</th>
+                  <th className="px-6 py-4">AI Match & Skills</th>
                   <th className="px-6 py-4">Review Status</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
@@ -599,27 +650,73 @@ export default function Applicants() {
                         </div>
                       </td>
 
-                      {/* AI Shortlist % */}
+                      {/* AI Match & Skills */}
                       <td className="px-6 py-4">
-                        <div
-                          title={
-                            mlScore
-                              ? `Shortlist Probability: ${mlScore.shortlistProbability}%\nSemantic Score: ${mlScore.semanticScore}%\nFit Category: ${mlScore.fitCategory}`
-                              : `Fit Score: ${displayScore}%`
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
-                            displayScore >= 75
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                              : displayScore >= 50
-                              ? 'border-amber-300 bg-amber-50 text-amber-900'
-                              : 'border-rose-200 bg-rose-50 text-rose-800'
-                          }`}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                          </svg>
-                          <span>{displayScore}% Shortlist</span>
-                        </div>
+                        {displayScore == null ? (
+                          <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-500">
+                              <circle cx="12" cy="12" r="10" />
+                              <polyline points="12 6 12 12 14 14" />
+                            </svg>
+                            <span>Pending AI Score</span>
+                          </div>
+                        ) : (
+                          <div>
+                            <div
+                              title={
+                                mlScore
+                                  ? `Match Score: ${displayScore}%\nSemantic Score: ${mlScore.semanticScore}%\nFit Category: ${mlScore.fitCategory}`
+                                  : `AI Match Score: ${displayScore}%`
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                                displayScore >= MATCH_THRESHOLD
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                                  : 'border-amber-300 bg-amber-50 text-amber-900'
+                              }`}
+                            >
+                              {displayScore >= MATCH_THRESHOLD ? (
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                </svg>
+                              ) : (
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                  <line x1="12" y1="9" x2="12" y2="13" />
+                                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                                </svg>
+                              )}
+                              <span>{displayScore}% Match</span>
+                            </div>
+
+                            {/* Matched & Gap Skills */}
+                            {meta.matchedSkills && meta.matchedSkills.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 mt-1.5 max-w-xs">
+                                {meta.matchedSkills.slice(0, 2).map((s) => (
+                                  <span
+                                    key={s}
+                                    className="inline-block rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
+                                    title="Matched Skill"
+                                  >
+                                    ✓ {s}
+                                  </span>
+                                ))}
+                                {meta.missingSkills && meta.missingSkills.length > 0 && (
+                                  <span
+                                    className="inline-block rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700"
+                                    title={`Gap: ${meta.missingSkills.join(', ')}`}
+                                  >
+                                    - {meta.missingSkills[0]}
+                                  </span>
+                                )}
+                                {meta.matchedSkills.length > 2 && (
+                                  <span className="text-[10px] font-medium text-[#7A6A65]">
+                                    +{meta.matchedSkills.length - 2}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       {/* Review Status */}
@@ -825,6 +922,31 @@ export default function Applicants() {
               {/* AI Fit Score Ring Card */}
               {(() => {
                 const drawerScore = selectedMlScore?.shortlistProbability ?? selectedMeta.matchScore;
+                if (drawerScore == null) {
+                  return (
+                    <div className="rounded-2xl border border-[#E5D5CE] bg-[#FAF6F4] p-5 flex items-center gap-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-100 border border-slate-300 text-slate-600">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="12" cy="12" r="10" />
+                          <polyline points="12 6 12 12 14 14" />
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 mb-1">
+                          Pending AI Score
+                        </div>
+                        <h4 className="font-serif text-base font-bold text-[#2B1B17]">
+                          Evaluation in Progress
+                        </h4>
+                        <p className="text-xs text-[#7A6A65] mt-1 leading-relaxed">
+                          Resume analysis or ML scoring has not completed for this candidate yet.
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const isRecommended = drawerScore >= MATCH_THRESHOLD;
                 return (
                   <div className="rounded-2xl border border-[#E5D5CE] bg-[#FAF6F4] p-5 flex items-center gap-5">
                     {/* SVG Progress Ring */}
@@ -838,7 +960,7 @@ export default function Applicants() {
                           d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                         />
                         <path
-                          className="text-[#2D6A4F] transition-all duration-1000 ease-out"
+                          className={isRecommended ? "text-[#2D6A4F] transition-all duration-1000 ease-out" : "text-amber-600 transition-all duration-1000 ease-out"}
                           strokeDasharray={`${drawerScore}, 100`}
                           strokeWidth="3.2"
                           strokeLinecap="round"
@@ -853,14 +975,24 @@ export default function Applicants() {
                     </div>
 
                     <div>
-                      <div className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#2D6A4F] mb-1">
-                        {selectedMlScore ? `✓ ${selectedMlScore.fitCategory} (${selectedMlScore.shortlistProbability}% Shortlist)` : '✓ Strong AI Fit Recommendation'}
+                      <div className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold mb-1 ${
+                        isRecommended ? 'bg-emerald-100 text-[#2D6A4F]' : 'bg-amber-100 text-amber-900'
+                      }`}>
+                        {selectedMlScore
+                          ? `${isRecommended ? '✓' : '⚠'} ${selectedMlScore.fitCategory} (${selectedMlScore.shortlistProbability}% Match)`
+                          : isRecommended
+                          ? '✓ AI Recommended (≥ 60%)'
+                          : '⚠ AI Flagged (< 60%)'}
                       </div>
                       <h4 className="font-serif text-base font-bold text-[#2B1B17]">
-                        High Compatibility for {selectedCandidate.internshipTitle || 'Role'}
+                        {isRecommended
+                          ? `High Compatibility for ${selectedCandidate.internshipTitle || 'Role'}`
+                          : `Skill Gap Noted for ${selectedCandidate.internshipTitle || 'Role'}`}
                       </h4>
                       <p className="text-xs text-[#7A6A65] mt-1 leading-relaxed">
-                        Student technical skills and university curriculum strongly match the prerequisite criteria of this position.
+                        {isRecommended
+                          ? 'Student technical skills and qualifications strongly align with the prerequisite criteria of this position.'
+                          : 'Candidate has missing core requirements or lower skill alignment compared to benchmark candidates.'}
                       </p>
                     </div>
                   </div>
@@ -895,21 +1027,21 @@ export default function Applicants() {
 
                 {/* Missing / Developing Skills */}
                 <div>
-                  <div className="text-xs font-bold text-[#7A6A65] mb-2 flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-rose-700 mb-2 flex items-center gap-1.5">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <circle cx="12" cy="12" r="10" />
                       <line x1="12" y1="8" x2="12" y2="12" />
                       <line x1="12" y1="16" x2="12.01" y2="16" />
                     </svg>
-                    Secondary / In-Progress Skills ({selectedMeta.missingSkills.length})
+                    Missing Skills & Gaps ({selectedMeta.missingSkills.length})
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {selectedMeta.missingSkills.map((skill) => (
                       <span
                         key={skill}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5D5CE] bg-[#FAF6F4] px-2.5 py-1 text-xs font-semibold text-[#7A6A65]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800"
                       >
-                        + {skill}
+                        - {skill}
                       </span>
                     ))}
                   </div>

@@ -214,9 +214,6 @@ export default function ManageInternships() {
     return s === 'SHORTLISTED' || s === 'APPROVED' || s === 'INTERVIEW';
   }).length;
 
-  // Derive average match score (defaults to 89-92% when applicants exist)
-  const avgFitRate = totalApplications > 0 ? 91 : internships.length > 0 ? 88 : 0;
-
   // Filter listings based on tab and search term
   const filtered = internships.filter((job) => {
     const status = getJobStatus(job.id);
@@ -233,14 +230,6 @@ export default function ManageInternships() {
       (job.workMode && job.workMode.toLowerCase().includes(term))
     );
   });
-
-  // Calculate simulated Top AI Match % per role
-  const getTopMatchRate = (jobId: number) => {
-    const apps = applicationsMap[jobId] || [];
-    if (apps.length === 0) return 92;
-    // Pseudorandom consistent score between 88 and 96
-    return 88 + ((jobId * 7) % 9);
-  };
 
   if (loading) {
     return (
@@ -286,8 +275,8 @@ export default function ManageInternships() {
         </div>
       )}
 
-      {/* ── 4 KPI Summary Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* ── 3 KPI Summary Cards ── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Active Internships */}
         <div className="stat-card">
           <div className="stat-card-icon !text-[#4A6D88] !bg-[#4A6D88]/10 !border-[#4A6D88]/20">
@@ -331,21 +320,6 @@ export default function ManageInternships() {
             <div className="stat-card-value text-[#7A4B43]">{shortlisted}</div>
             <div className="stat-card-label">Shortlisted Candidates</div>
             <div className="stat-card-sub text-[#7A4B43] font-bold">In review or interview</div>
-          </div>
-        </div>
-
-        {/* Average Match Score */}
-        <div className="stat-card">
-          <div className="stat-card-icon !text-[#7A4B43] !bg-[#FDF2ED] !border-[#E5D5CE]">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-              <polyline points="22 4 12 14.01 9 11.01" />
-            </svg>
-          </div>
-          <div>
-            <div className="stat-card-value text-[#2B1B17]">{avgFitRate}%</div>
-            <div className="stat-card-label">Average Match Score</div>
-            <div className="stat-card-sub text-[#7A4B43] font-bold">AI candidate relevance</div>
           </div>
         </div>
       </div>
@@ -479,7 +453,6 @@ export default function ManageInternships() {
                     <th className="px-6 py-4">Role Title & Tech Stack</th>
                     <th className="px-6 py-4">Location & Mode</th>
                     <th className="px-6 py-4">Candidates</th>
-                    <th className="px-6 py-4">Top AI Match</th>
                     <th className="px-6 py-4">Live Status</th>
                     <th className="px-6 py-4 text-right">Quick Actions</th>
                   </tr>
@@ -488,7 +461,6 @@ export default function ManageInternships() {
                   {filtered.map((job) => {
                     const count = (applicationsMap[job.id] || []).length;
                     const status = getJobStatus(job.id);
-                    const topMatch = getTopMatchRate(job.id);
 
                     return (
                       <tr key={job.id} className="hover:bg-[#FAF6F4]/60 transition-colors">
@@ -556,16 +528,6 @@ export default function ManageInternships() {
                             </svg>
                             {count} {count === 1 ? 'Applicant' : 'Applicants'}
                           </Link>
-                        </td>
-
-                        {/* Top AI Match % */}
-                        <td className="px-6 py-4">
-                          <div className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-bold text-purple-800">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                            </svg>
-                            <span>Top Match: {topMatch}%</span>
-                          </div>
                         </td>
 
                         {/* Status Toggle */}

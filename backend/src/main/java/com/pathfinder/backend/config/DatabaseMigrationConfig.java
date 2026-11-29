@@ -234,6 +234,8 @@ public class DatabaseMigrationConfig {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS verified_work_email VARCHAR(255)");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS verification_otp VARCHAR(20)");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMP");
+            // Reset legacy falsely auto-verified company profiles without verified domain email
+            jdbcTemplate.execute("UPDATE company_profiles SET verified = FALSE WHERE verified = TRUE AND (verified_work_email IS NULL OR verified_work_email = '')");
         } catch (Exception e) {
             log.warn("company_profiles verification columns migration notice: {}", e.getMessage());
         }

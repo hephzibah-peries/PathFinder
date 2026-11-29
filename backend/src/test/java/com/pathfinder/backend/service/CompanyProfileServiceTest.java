@@ -217,6 +217,19 @@ class CompanyProfileServiceTest {
     }
 
     @Test
+    void testUploadLogoRejectsFilesOver10MB() {
+        byte[] oversized = new byte[10 * 1024 * 1024 + 1];
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "large.png", "image/png", oversized
+        );
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                companyProfileService.uploadLogo("recruiter@acme.org", mockFile));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("10MB"));
+    }
+
+    @Test
     void testRemoveLogo() {
         companyProfile.setLogoUrl("data:image/png;base64,AAAA");
 

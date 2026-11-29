@@ -286,9 +286,9 @@ public class CompanyProfileService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please provide an image file to upload");
         }
 
-        // Limit size to max 5MB
-        if (file.getSize() > 5 * 1024 * 1024) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File size exceeds 5MB limit. Please upload a smaller image.");
+        // Limit size to max 10MB
+        if (file.getSize() > 10 * 1024 * 1024) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is too large. Maximum allowed size is 10MB.");
         }
 
         String contentType = file.getContentType();

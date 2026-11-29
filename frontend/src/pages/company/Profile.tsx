@@ -3,6 +3,75 @@ import { SectionTitle } from '../../components/ui';
 import { companyApi, CompanyProfile as CompanyProfileType } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
+// Compress and resize image client-side to max 512x512 (preserving aspect ratio & transparency)
+const compressImage = (file: File, maxDimension = 512, quality = 0.85): Promise<File> => {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !window.FileReader || !window.HTMLCanvasElement) {
+      return resolve(file);
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => resolve(file);
+    reader.onload = (readerEvent) => {
+      const img = new Image();
+      img.onerror = () => resolve(file);
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          return resolve(file);
+        }
+
+        let mimeType = file.type || 'image/jpeg';
+        if (!/^image\/(png|webp|jpe?g)$/i.test(mimeType)) {
+          mimeType = 'image/jpeg';
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              return resolve(file);
+            }
+            const compressedFile = new File([blob], file.name, {
+              type: mimeType,
+              lastModified: Date.now(),
+            });
+            resolve(compressedFile);
+          },
+          mimeType,
+          quality
+        );
+      };
+
+      if (readerEvent.target?.result) {
+        img.src = readerEvent.target.result as string;
+      } else {
+        resolve(file);
+      }
+    };
+
+    reader.readAsDataURL(file);
+  });
+};
+
 export default function CompanyProfile() {
   const { user } = useAuth();
   const [profile, setProfile] = useState<CompanyProfileType | null>(null);
@@ -30,14 +99,15 @@ export default function CompanyProfile() {
       alert('Please upload a valid image file (.png, .jpg, .jpeg, or .webp).');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      alert('File size exceeds 5MB. Please select a smaller photo.');
+    if (file.size > 10 * 1024 * 1024) {
+      alert('File size exceeds 10MB. Please select a smaller photo.');
       return;
     }
 
     setUploadingLogo(true);
     try {
-      const updated = await companyApi.uploadLogo(file);
+      const compressedFile = await compressImage(file);
+      const updated = await companyApi.uploadLogo(compressedFile);
       setProfile(updated);
       const newLogo = updated.logoUrl || null;
       setLogoUrl(newLogo);
@@ -53,7 +123,8 @@ export default function CompanyProfile() {
         })
       );
     } catch (err: any) {
-      alert(err.message || 'Failed to upload company logo');
+      const errorMsg = err?.response?.data?.message || err?.message || 'Failed to upload company logo';
+      alert(errorMsg);
     } finally {
       setUploadingLogo(false);
     }
@@ -73,7 +144,8 @@ export default function CompanyProfile() {
         })
       );
     } catch (err: any) {
-      alert(err.message || 'Failed to remove company logo');
+      const errorMsg = err?.response?.data?.message || err?.message || 'Failed to remove company logo';
+      alert(errorMsg);
     } finally {
       setUploadingLogo(false);
     }

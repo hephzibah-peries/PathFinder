@@ -54,3 +54,7 @@ spring.mail.properties.mail.smtp.starttls.enable=true
 # HTTPS Email API (Brevo / Sendinblue - works on Render without SMTP blocks)
 brevo.api.key=${BREVO_API_KEY:}
 mail.from.email=${MAIL_FROM_EMAIL:${MAIL_USERNAME:}}
+
+# Multipart File Upload Configuration
+spring.servlet.multipart.max-file-size=10MB
+spring.servlet.multipart.max-request-size=10MB

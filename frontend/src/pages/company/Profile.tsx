@@ -70,6 +70,16 @@ export default function CompanyProfile() {
   const [website, setWebsite] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Domain OTP Verification State
+  const [verifyStep, setVerifyStep] = useState<1 | 2>(1);
+  const [workEmail, setWorkEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifySuccess, setVerifySuccess] = useState<string | null>(null);
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+
   const fetchProfile = async () => {
     try {
       setLoading(true);
@@ -116,6 +126,53 @@ export default function CompanyProfile() {
     }
   };
 
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setVerifyError(null);
+    setVerifySuccess(null);
+    setDevOtpHint(null);
+    if (!workEmail.trim()) {
+      setVerifyError('Please enter your corporate work email.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await companyApi.sendDomainOtp(workEmail.trim());
+      setVerifySuccess(res.message || 'Verification code sent!');
+      if (res.devFallbackOtp) {
+        setDevOtpHint(res.devFallbackOtp);
+      }
+      setVerifyStep(2);
+    } catch (err: any) {
+      setVerifyError(err.message || 'Failed to send verification code.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleConfirmOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setVerifyError(null);
+    setVerifySuccess(null);
+    if (!otpCode.trim() || otpCode.trim().length < 6) {
+      setVerifyError('Please enter the 6-digit verification code.');
+      return;
+    }
+    setOtpVerifying(true);
+    try {
+      const updated = await companyApi.confirmDomainOtp(otpCode.trim(), workEmail.trim());
+      setProfile(updated);
+      setVerifySuccess('Domain successfully verified! You are now a Verified Employer.');
+      setDevOtpHint(null);
+      setOtpCode('');
+      setVerifyStep(1);
+    } catch (err: any) {
+      setVerifyError(err.message || 'Invalid or expired verification code.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -126,10 +183,7 @@ export default function CompanyProfile() {
 
   const name = profile?.companyName || user?.email?.split('@')[0] || 'Company Profile';
   const avatar = name.substring(0, 2).toUpperCase();
-  const isVerified = Boolean(
-    profile?.verified ||
-    (profile?.companyName && profile?.industry && profile?.website && profile?.description)
-  );
+  const isVerified = Boolean(profile?.verified);
 
   return (
     <div className="mx-auto max-w-[880px]">
@@ -196,9 +250,21 @@ export default function CompanyProfile() {
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="m-0 font-serif text-3xl font-bold text-[#2B1B17]">{name}</h1>
-              {isVerified && (
-                <span className="rounded-full bg-[#2D6A4F]/10 border border-[#2D6A4F]/30 px-3 py-1 text-xs font-bold text-[#2D6A4F]">
-                  Verified
+              {isVerified ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2D6A4F]/10 border border-[#2D6A4F]/30 px-3 py-1 text-xs font-bold text-[#2D6A4F]">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  Verified Employer
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D97706]/10 border border-[#D97706]/30 px-3 py-1 text-xs font-bold text-[#D97706]">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                  </svg>
+                  Unverified Employer
                 </span>
               )}
             </div>
@@ -249,11 +315,163 @@ export default function CompanyProfile() {
           <div>
             <dt className="text-xs font-bold uppercase tracking-wider text-[#7A6A65]">Verification Status</dt>
             <dd className="mt-1 text-base font-semibold text-[#2B1B17]">
-              {isVerified ? 'Verified Employer' : 'Pending Verification'}
+              {isVerified
+                ? `Verified Employer${profile?.verifiedWorkEmail ? ` (${profile.verifiedWorkEmail})` : ''}`
+                : 'Unverified — Basic Account'}
             </dd>
           </div>
         </dl>
       </div>
+
+      {/* ── Domain Verification Card (Two-Tier Security) ── */}
+      {!isVerified && (
+        <div className="card mt-6 border border-[#E5D5CE] bg-white p-6 shadow-xs">
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FAF6F4] text-[#7A4B43] border border-[#E5D5CE]">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <div className="flex-1">
+              <h3 className="font-serif text-lg font-bold text-[#2B1B17]">Verify Official Company Domain</h3>
+              <p className="mt-1 text-sm text-[#7A6A65] leading-relaxed">
+                Verify your corporate work email (e.g. recruiter@yourcompany.com) matching your website domain to unlock the <strong>Verified Employer</strong> badge and boost student trust.
+              </p>
+
+              {verifySuccess && (
+                <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-sm font-semibold text-emerald-800">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-emerald-600">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>{verifySuccess}</span>
+                </div>
+              )}
+
+              {verifyError && (
+                <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#FDF2ED] border border-[#E5D5CE] p-3.5 text-sm font-semibold text-[#7A4B43]">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  <span>{verifyError}</span>
+                </div>
+              )}
+
+              {!profile?.website?.trim() ? (
+                <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-sm font-semibold text-amber-800 flex items-center justify-between gap-3">
+                  <span>Please save your company website URL above first.</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="btn btn-secondary text-xs px-3 py-1 shrink-0"
+                  >
+                    Add Website
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-5">
+                  {verifyStep === 1 ? (
+                    <form onSubmit={handleSendOtp} className="space-y-4">
+                      <div>
+                        <label className="form-label text-xs uppercase tracking-wider text-[#7A6A65]">
+                          Corporate Work Email
+                        </label>
+                        <div className="mt-1 flex flex-col sm:flex-row gap-2.5">
+                          <input
+                            type="email"
+                            required
+                            placeholder={`e.g. recruiter@${profile.website.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0] || 'company.com'}`}
+                            value={workEmail}
+                            onChange={(e) => setWorkEmail(e.target.value)}
+                            className="form-input flex-1"
+                          />
+                          <button
+                            type="submit"
+                            disabled={otpSending}
+                            className="btn btn-primary whitespace-nowrap"
+                          >
+                            {otpSending ? 'Sending Code...' : 'Send Verification Code'}
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs text-[#7A6A65]">
+                          Must match company domain (<strong>{profile.website.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]}</strong>). Personal webmail (@gmail, @yahoo, etc.) is rejected.
+                        </p>
+                      </div>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleConfirmOtp} className="space-y-4">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <label className="form-label text-xs uppercase tracking-wider text-[#7A6A65]">
+                            Enter 6-Digit Verification Code
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVerifyStep(1);
+                              setVerifyError(null);
+                              setDevOtpHint(null);
+                            }}
+                            className="text-xs font-bold text-[#7A4B43] hover:underline"
+                          >
+                            Change Email
+                          </button>
+                        </div>
+
+                        <div className="mt-1 flex flex-col sm:flex-row gap-2.5">
+                          <input
+                            type="text"
+                            required
+                            maxLength={6}
+                            placeholder="123456"
+                            value={otpCode}
+                            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            className="form-input tracking-widest text-center font-mono text-lg font-bold sm:w-48"
+                          />
+                          <button
+                            type="submit"
+                            disabled={otpVerifying || otpCode.length < 6}
+                            className="btn btn-primary whitespace-nowrap"
+                          >
+                            {otpVerifying ? 'Verifying...' : 'Verify Code'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSendOtp()}
+                            disabled={otpSending}
+                            className="btn btn-secondary text-xs whitespace-nowrap"
+                          >
+                            {otpSending ? 'Resending...' : 'Resend Code'}
+                          </button>
+                        </div>
+
+                        <p className="mt-1 text-xs text-[#7A6A65]">
+                          Code sent to <strong>{workEmail}</strong>. Valid for 10 minutes.
+                        </p>
+
+                        {devOtpHint && (
+                          <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-800">
+                            <span>(Dev/Demo Mode: Code is <strong>{devOtpHint}</strong>)</span>
+                            <button
+                              type="button"
+                              onClick={() => setOtpCode(devOtpHint)}
+                              className="underline hover:text-blue-900 font-bold"
+                            >
+                              Autofill
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Edit Modal ── */}
       {isEditing && (

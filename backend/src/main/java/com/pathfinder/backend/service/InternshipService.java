@@ -174,10 +174,12 @@ public class InternshipService {
     }
 
     private InternshipDto mapToDto(Internship internship) {
+        boolean isCompanyVerified = internship.getCompany() != null
+                && Boolean.TRUE.equals(internship.getCompany().getVerified());
         return InternshipDto.builder()
                 .id(internship.getId())
-                .companyId(internship.getCompany().getId())
-                .companyName(internship.getCompany().getCompanyName())
+                .companyId(internship.getCompany() != null ? internship.getCompany().getId() : null)
+                .companyName(internship.getCompany() != null ? internship.getCompany().getCompanyName() : null)
                 .title(internship.getTitle())
                 .description(internship.getDescription())
                 .location(internship.getLocation())
@@ -187,6 +189,7 @@ public class InternshipService {
                 .stipend(internship.getStipend())
                 .deadline(internship.getDeadline())
                 .status(internship.getStatus())
+                .companyVerified(isCompanyVerified)
                 .build();
     }
 }

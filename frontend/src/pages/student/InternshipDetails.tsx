@@ -206,6 +206,17 @@ export default function InternshipDetails() {
             <h2 className="m-0 font-serif text-3xl font-bold text-[#2B1B17]">{internship.title}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-2.5 text-sm text-[#7A6A65] font-medium">
               <span className="font-bold text-[#2B1B17]">{company}</span>
+              {internship.companyVerified && (
+                <span
+                  title="Verified Employer"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F]/10 border border-[#2D6A4F]/30 px-2 py-0.5 text-[11px] font-bold text-[#2D6A4F]"
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  Verified
+                </span>
+              )}
               <span>·</span>
               {internship.location ? (
                 <a

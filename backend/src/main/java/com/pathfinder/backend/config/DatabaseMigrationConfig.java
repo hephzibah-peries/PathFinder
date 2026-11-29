@@ -227,5 +227,15 @@ public class DatabaseMigrationConfig {
         } catch (Exception e) {
             log.warn("Role migration and company profile cleanup notice: {}", e.getMessage());
         }
+
+        // 15. Ensure company_profiles verification columns exist
+        try {
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS verified_work_email VARCHAR(255)");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS verification_otp VARCHAR(20)");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMP");
+        } catch (Exception e) {
+            log.warn("company_profiles verification columns migration notice: {}", e.getMessage());
+        }
     }
 }

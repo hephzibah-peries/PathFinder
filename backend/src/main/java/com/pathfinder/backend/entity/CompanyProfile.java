@@ -1,6 +1,8 @@
 package com.pathfinder.backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "company_profiles")
@@ -24,11 +26,25 @@ public class CompanyProfile {
 
     private Boolean verified = false;
 
+    private String verifiedWorkEmail;
+
+    @JsonIgnore
+    private String verificationOtp;
+
+    @JsonIgnore
+    private LocalDateTime otpExpiresAt;
+
     public CompanyProfile() {
     }
 
     public CompanyProfile(Long id, User user, String companyName, String industry, String description,
                           String website, Boolean verified) {
+        this(id, user, companyName, industry, description, website, verified, null, null, null);
+    }
+
+    public CompanyProfile(Long id, User user, String companyName, String industry, String description,
+                          String website, Boolean verified, String verifiedWorkEmail, String verificationOtp,
+                          LocalDateTime otpExpiresAt) {
         this.id = id;
         this.user = user;
         this.companyName = companyName;
@@ -36,6 +52,9 @@ public class CompanyProfile {
         this.description = description;
         this.website = website;
         this.verified = verified;
+        this.verifiedWorkEmail = verifiedWorkEmail;
+        this.verificationOtp = verificationOtp;
+        this.otpExpiresAt = otpExpiresAt;
     }
 
     public Long getId() { return id; }
@@ -52,6 +71,12 @@ public class CompanyProfile {
     public void setWebsite(String website) { this.website = website; }
     public Boolean getVerified() { return verified; }
     public void setVerified(Boolean verified) { this.verified = verified; }
+    public String getVerifiedWorkEmail() { return verifiedWorkEmail; }
+    public void setVerifiedWorkEmail(String verifiedWorkEmail) { this.verifiedWorkEmail = verifiedWorkEmail; }
+    public String getVerificationOtp() { return verificationOtp; }
+    public void setVerificationOtp(String verificationOtp) { this.verificationOtp = verificationOtp; }
+    public LocalDateTime getOtpExpiresAt() { return otpExpiresAt; }
+    public void setOtpExpiresAt(LocalDateTime otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; }
 
     public static Builder builder() { return new Builder(); }
 
@@ -63,6 +88,9 @@ public class CompanyProfile {
         private String description;
         private String website;
         private Boolean verified = false;
+        private String verifiedWorkEmail;
+        private String verificationOtp;
+        private LocalDateTime otpExpiresAt;
 
         public Builder id(Long id) { this.id = id; return this; }
         public Builder user(User user) { this.user = user; return this; }
@@ -71,8 +99,12 @@ public class CompanyProfile {
         public Builder description(String description) { this.description = description; return this; }
         public Builder website(String website) { this.website = website; return this; }
         public Builder verified(Boolean verified) { this.verified = verified; return this; }
+        public Builder verifiedWorkEmail(String verifiedWorkEmail) { this.verifiedWorkEmail = verifiedWorkEmail; return this; }
+        public Builder verificationOtp(String verificationOtp) { this.verificationOtp = verificationOtp; return this; }
+        public Builder otpExpiresAt(LocalDateTime otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; return this; }
         public CompanyProfile build() {
-            return new CompanyProfile(id, user, companyName, industry, description, website, verified);
+            return new CompanyProfile(id, user, companyName, industry, description, website, verified,
+                    verifiedWorkEmail, verificationOtp, otpExpiresAt);
         }
     }
 }

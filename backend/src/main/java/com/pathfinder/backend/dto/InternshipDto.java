@@ -13,6 +13,7 @@ public class InternshipDto {
     private String stipend;
     private String deadline;
     private String status;
+    private Boolean companyVerified;
 
     public InternshipDto() {
     }
@@ -64,6 +65,8 @@ public class InternshipDto {
     public void setDeadline(String deadline) { this.deadline = deadline; }
     public String getStatus() { return status != null ? status : "ACTIVE"; }
     public void setStatus(String status) { this.status = status != null ? status : "ACTIVE"; }
+    public Boolean getCompanyVerified() { return companyVerified; }
+    public void setCompanyVerified(Boolean companyVerified) { this.companyVerified = companyVerified; }
 
     public static Builder builder() { return new Builder(); }
 
@@ -80,6 +83,7 @@ public class InternshipDto {
         private String stipend;
         private String deadline;
         private String status = "ACTIVE";
+        private Boolean companyVerified;
 
         public Builder id(Long id) { this.id = id; return this; }
         public Builder companyId(Long companyId) { this.companyId = companyId; return this; }
@@ -93,9 +97,12 @@ public class InternshipDto {
         public Builder stipend(String stipend) { this.stipend = stipend; return this; }
         public Builder deadline(String deadline) { this.deadline = deadline; return this; }
         public Builder status(String status) { this.status = status; return this; }
+        public Builder companyVerified(Boolean companyVerified) { this.companyVerified = companyVerified; return this; }
         public InternshipDto build() {
-            return new InternshipDto(id, companyId, companyName, title, description, location, workMode,
+            InternshipDto dto = new InternshipDto(id, companyId, companyName, title, description, location, workMode,
                     requirements, skills, stipend, deadline, status);
+            dto.setCompanyVerified(companyVerified);
+            return dto;
         }
     }
 }

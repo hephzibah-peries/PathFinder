@@ -213,6 +213,29 @@ public class NotificationService {
         return base.replaceAll("/+$", "");
     }
 
+    public boolean isMailConfigured() {
+        return (brevoApiKey != null && !brevoApiKey.trim().isBlank()) ||
+               (mailUsername != null && !mailUsername.trim().isBlank() && mailSender != null);
+    }
+
+    public void sendCompanyVerificationOtpEmail(String toEmail, String companyName, String otp) {
+        String subject = "Your PathFinder Company Verification Code: " + otp;
+        String body = "<p style=\"font-size: 15px; color: #2B1B17; line-height: 1.6;\">You requested official domain verification for <strong>" +
+                escapeHtml(companyName != null && !companyName.isBlank() ? companyName : "your company") +
+                "</strong> on PathFinder.</p>" +
+                "<p style=\"font-size: 14px; color: #7A6A65; line-height: 1.6;\">Your 6-digit corporate verification code is:</p>" +
+                "<div style=\"text-align: center; margin: 24px 0;\">" +
+                "  <span style=\"font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #7A4B43; background: #FAF6F4; padding: 12px 24px; border-radius: 8px; border: 1px dashed #7A4B43;\">" +
+                otp +
+                "  </span>" +
+                "</div>" +
+                "<p style=\"font-size: 13px; color: #7A6A65; line-height: 1.6;\">This code expires in <strong>10 minutes</strong>. If you did not request this verification, you can safely ignore this email.</p>";
+
+        String recipientName = (companyName != null && !companyName.isBlank()) ? companyName : "Employer";
+        String htmlContent = buildEmailTemplate(recipientName, "Verify Company Domain", body, null, null);
+        sendEmailAsync(toEmail, subject, htmlContent);
+    }
+
     public void sendPasswordResetEmail(String toEmail, String resetLink) {
         String subject = "Reset Your PathFinder Password";
         String body = "<p style=\"font-size: 15px; color: #2B1B17; line-height: 1.6;\">We received a request to reset your password for your PathFinder account.</p>" +
@@ -298,6 +321,14 @@ public class NotificationService {
     }
 
     private String buildEmailTemplate(String recipientName, String heading, String bodyContent, String buttonUrl, String buttonText) {
+        String buttonHtml = "";
+        if (buttonUrl != null && !buttonUrl.isBlank() && buttonText != null && !buttonText.isBlank()) {
+            buttonHtml = "    <div style=\"margin: 28px 0; text-align: center;\">" +
+                    "      <a href=\"" + buttonUrl + "\" style=\"display: inline-block; background-color: #7A4B43; color: #FFFFFF; padding: 12px 28px; border-radius: 10px; font-size: 14px; font-weight: bold; text-decoration: none; box-shadow: 0 2px 4px rgba(122, 75, 67, 0.2);\">" +
+                    escapeHtml(buttonText) + " &rarr;</a>" +
+                    "    </div>";
+        }
+
         return "<!DOCTYPE html>" +
                 "<html><head><meta charset=\"UTF-8\"></head>" +
                 "<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF6F4; margin: 0; padding: 24px;\">" +
@@ -310,10 +341,7 @@ public class NotificationService {
                 "    <h2 style=\"color: #2B1B17; font-size: 20px; font-weight: 700; margin-top: 0;\">" + escapeHtml(heading) + "</h2>" +
                 "    <p style=\"font-size: 14px; color: #7A6A65;\">Hello <strong>" + escapeHtml(recipientName) + "</strong>,</p>" +
                 bodyContent +
-                "    <div style=\"margin: 28px 0; text-align: center;\">" +
-                "      <a href=\"" + buttonUrl + "\" style=\"display: inline-block; background-color: #7A4B43; color: #FFFFFF; padding: 12px 28px; border-radius: 10px; font-size: 14px; font-weight: bold; text-decoration: none; box-shadow: 0 2px 4px rgba(122, 75, 67, 0.2);\">" +
-                escapeHtml(buttonText) + " &rarr;</a>" +
-                "    </div>" +
+                buttonHtml +
                 "  </div>" +
                 "  <div style=\"background-color: #FAF6F4; border-top: 1px solid #E5D5CE; padding: 16px 24px; text-align: center;\">" +
                 "    <p style=\"font-size: 11px; color: #7A6A65; line-height: 1.5; margin: 0;\">" +

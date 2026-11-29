@@ -485,6 +485,17 @@ export default function InternshipSearch() {
                     <span className="font-serif text-sm font-bold uppercase tracking-wider text-[#7A4B43]">
                       {displayCompany}
                     </span>
+                    {item.companyVerified && (
+                      <span
+                        title="Verified Employer"
+                        className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F]/10 border border-[#2D6A4F]/30 px-2 py-0.5 text-[11px] font-bold text-[#2D6A4F]"
+                      >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        Verified
+                      </span>
+                    )}
                     <span className="h-1.5 w-1.5 rounded-full bg-[#E5D5CE]" />
                     <span className="inline-flex items-center rounded-md bg-[#FAF6F4] border border-[#E5D5CE] px-2 py-0.5 text-xs font-semibold text-[#7A6A65]">
                       {displayWorkMode}

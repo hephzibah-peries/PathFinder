@@ -9,12 +9,18 @@ public class CompanyProfileDto {
     private String description;
     private String website;
     private Boolean verified;
+    private String verifiedWorkEmail;
 
     public CompanyProfileDto() {
     }
 
     public CompanyProfileDto(Long id, Long userId, String email, String companyName, String industry,
                              String description, String website, Boolean verified) {
+        this(id, userId, email, companyName, industry, description, website, verified, null);
+    }
+
+    public CompanyProfileDto(Long id, Long userId, String email, String companyName, String industry,
+                             String description, String website, Boolean verified, String verifiedWorkEmail) {
         this.id = id;
         this.userId = userId;
         this.email = email;
@@ -23,6 +29,7 @@ public class CompanyProfileDto {
         this.description = description;
         this.website = website;
         this.verified = verified;
+        this.verifiedWorkEmail = verifiedWorkEmail;
     }
 
     public Long getId() { return id; }
@@ -41,6 +48,8 @@ public class CompanyProfileDto {
     public void setWebsite(String website) { this.website = website; }
     public Boolean getVerified() { return verified; }
     public void setVerified(Boolean verified) { this.verified = verified; }
+    public String getVerifiedWorkEmail() { return verifiedWorkEmail; }
+    public void setVerifiedWorkEmail(String verifiedWorkEmail) { this.verifiedWorkEmail = verifiedWorkEmail; }
 
     public static Builder builder() { return new Builder(); }
 
@@ -53,6 +62,7 @@ public class CompanyProfileDto {
         private String description;
         private String website;
         private Boolean verified;
+        private String verifiedWorkEmail;
 
         public Builder id(Long id) { this.id = id; return this; }
         public Builder userId(Long userId) { this.userId = userId; return this; }
@@ -62,8 +72,9 @@ public class CompanyProfileDto {
         public Builder description(String description) { this.description = description; return this; }
         public Builder website(String website) { this.website = website; return this; }
         public Builder verified(Boolean verified) { this.verified = verified; return this; }
+        public Builder verifiedWorkEmail(String verifiedWorkEmail) { this.verifiedWorkEmail = verifiedWorkEmail; return this; }
         public CompanyProfileDto build() {
-            return new CompanyProfileDto(id, userId, email, companyName, industry, description, website, verified);
+            return new CompanyProfileDto(id, userId, email, companyName, industry, description, website, verified, verifiedWorkEmail);
         }
     }
 }

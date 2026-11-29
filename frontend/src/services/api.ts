@@ -67,12 +67,14 @@ export interface CompanyProfile {
   description?: string;
   website?: string;
   verified?: boolean;
+  verifiedWorkEmail?: string;
 }
 
 export interface Internship {
   id: number;
   companyId?: number;
   companyName?: string;
+  companyVerified?: boolean;
   title: string;
   description?: string;
   location?: string;
@@ -418,6 +420,16 @@ export const companyApi = {
     request<CompanyProfile>('/companies/me', {
       method: 'PUT',
       body: JSON.stringify(profile),
+    }),
+  sendDomainOtp: (workEmail: string) =>
+    request<{ message: string; devFallbackOtp?: string }>('/company/profile/verify-domain/send-otp', {
+      method: 'POST',
+      body: JSON.stringify({ workEmail }),
+    }),
+  confirmDomainOtp: (otp: string, workEmail?: string) =>
+    request<CompanyProfile>('/company/profile/verify-domain/confirm-otp', {
+      method: 'POST',
+      body: JSON.stringify({ otp, workEmail }),
     }),
 };
 

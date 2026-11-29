@@ -68,6 +68,7 @@ export interface CompanyProfile {
   website?: string;
   verified?: boolean;
   verifiedWorkEmail?: string;
+  logoUrl?: string;
 }
 
 export interface Internship {
@@ -75,6 +76,7 @@ export interface Internship {
   companyId?: number;
   companyName?: string;
   companyVerified?: boolean;
+  companyLogoUrl?: string;
   title: string;
   description?: string;
   location?: string;
@@ -420,6 +422,18 @@ export const companyApi = {
     request<CompanyProfile>('/companies/me', {
       method: 'PUT',
       body: JSON.stringify(profile),
+    }),
+  uploadLogo: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<CompanyProfile>('/company/profile/logo', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  removeLogo: () =>
+    request<CompanyProfile>('/company/profile/logo', {
+      method: 'DELETE',
     }),
   sendDomainOtp: (workEmail: string) =>
     request<{ message: string; devFallbackOtp?: string }>('/company/profile/verify-domain/send-otp', {

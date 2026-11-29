@@ -22,6 +22,9 @@ public class CompanyProfile {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(columnDefinition = "TEXT")
+    private String logoUrl;
+
     private String website;
 
     private Boolean verified = false;
@@ -39,12 +42,18 @@ public class CompanyProfile {
 
     public CompanyProfile(Long id, User user, String companyName, String industry, String description,
                           String website, Boolean verified) {
-        this(id, user, companyName, industry, description, website, verified, null, null, null);
+        this(id, user, companyName, industry, description, website, verified, null, null, null, null);
     }
 
     public CompanyProfile(Long id, User user, String companyName, String industry, String description,
                           String website, Boolean verified, String verifiedWorkEmail, String verificationOtp,
                           LocalDateTime otpExpiresAt) {
+        this(id, user, companyName, industry, description, website, verified, verifiedWorkEmail, verificationOtp, otpExpiresAt, null);
+    }
+
+    public CompanyProfile(Long id, User user, String companyName, String industry, String description,
+                          String website, Boolean verified, String verifiedWorkEmail, String verificationOtp,
+                          LocalDateTime otpExpiresAt, String logoUrl) {
         this.id = id;
         this.user = user;
         this.companyName = companyName;
@@ -55,6 +64,7 @@ public class CompanyProfile {
         this.verifiedWorkEmail = verifiedWorkEmail;
         this.verificationOtp = verificationOtp;
         this.otpExpiresAt = otpExpiresAt;
+        this.logoUrl = logoUrl;
     }
 
     public Long getId() { return id; }
@@ -67,6 +77,8 @@ public class CompanyProfile {
     public void setIndustry(String industry) { this.industry = industry; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getLogoUrl() { return logoUrl; }
+    public void setLogoUrl(String logoUrl) { this.logoUrl = logoUrl; }
     public String getWebsite() { return website; }
     public void setWebsite(String website) { this.website = website; }
     public Boolean getVerified() { return verified; }
@@ -86,6 +98,7 @@ public class CompanyProfile {
         private String companyName;
         private String industry;
         private String description;
+        private String logoUrl;
         private String website;
         private Boolean verified = false;
         private String verifiedWorkEmail;
@@ -97,6 +110,7 @@ public class CompanyProfile {
         public Builder companyName(String companyName) { this.companyName = companyName; return this; }
         public Builder industry(String industry) { this.industry = industry; return this; }
         public Builder description(String description) { this.description = description; return this; }
+        public Builder logoUrl(String logoUrl) { this.logoUrl = logoUrl; return this; }
         public Builder website(String website) { this.website = website; return this; }
         public Builder verified(Boolean verified) { this.verified = verified; return this; }
         public Builder verifiedWorkEmail(String verifiedWorkEmail) { this.verifiedWorkEmail = verifiedWorkEmail; return this; }
@@ -104,7 +118,7 @@ public class CompanyProfile {
         public Builder otpExpiresAt(LocalDateTime otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; return this; }
         public CompanyProfile build() {
             return new CompanyProfile(id, user, companyName, industry, description, website, verified,
-                    verifiedWorkEmail, verificationOtp, otpExpiresAt);
+                    verifiedWorkEmail, verificationOtp, otpExpiresAt, logoUrl);
         }
     }
 }

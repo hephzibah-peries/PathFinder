@@ -199,8 +199,16 @@ export default function InternshipDetails() {
       <div className="mx-auto max-w-[880px] space-y-6">
         {/* Header */}
         <div className="flex items-center gap-5">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#7A4B43] font-serif text-3xl font-bold text-white shadow-sm shrink-0">
-            {logo}
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#7A4B43] font-serif text-3xl font-bold text-white shadow-sm shrink-0 overflow-hidden">
+            {internship.companyLogoUrl ? (
+              <img
+                src={internship.companyLogoUrl}
+                alt={company}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span>{logo}</span>
+            )}
           </div>
           <div>
             <h2 className="m-0 font-serif text-3xl font-bold text-[#2B1B17]">{internship.title}</h2>

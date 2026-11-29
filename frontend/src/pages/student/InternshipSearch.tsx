@@ -482,6 +482,13 @@ export default function InternshipSearch() {
                 {/* Header: Company Name, Role Title, Details */}
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2.5">
+                    {item.companyLogoUrl ? (
+                      <img
+                        src={item.companyLogoUrl}
+                        alt={displayCompany}
+                        className="h-6 w-6 rounded-md object-cover border border-[#E5D5CE] shrink-0"
+                      />
+                    ) : null}
                     <span className="font-serif text-sm font-bold uppercase tracking-wider text-[#7A4B43]">
                       {displayCompany}
                     </span>

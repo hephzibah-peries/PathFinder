@@ -13,8 +13,9 @@ export default function CompanyProfile() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modalFileInputRef = useRef<HTMLInputElement>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  // Load persisted logo from localStorage on mount or when user session resolves
+  // Load persisted logo from localStorage as instant fallback on mount
   useEffect(() => {
     const storageKey = `company_logo_${user?.email || 'default'}`;
     const saved = localStorage.getItem(storageKey);
@@ -23,43 +24,59 @@ export default function CompanyProfile() {
     }
   }, [user?.email]);
 
-  const handleLogoFile = (file: File) => {
+  const handleLogoFile = async (file: File) => {
     if (!file) return;
     if (!file.type.match(/^image\/(png|jpe?g|webp)$/i)) {
       alert('Please upload a valid image file (.png, .jpg, .jpeg, or .webp).');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      alert('File size exceeds 2MB. Please select a smaller photo.');
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File size exceeds 5MB. Please select a smaller photo.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string;
-      if (dataUrl) {
-        setLogoUrl(dataUrl);
-        const storageKey = `company_logo_${user?.email || 'default'}`;
-        localStorage.setItem(storageKey, dataUrl);
-        window.dispatchEvent(
-          new CustomEvent('company-profile-updated', {
-            detail: { logoUrl: dataUrl }
-          })
-        );
+    setUploadingLogo(true);
+    try {
+      const updated = await companyApi.uploadLogo(file);
+      setProfile(updated);
+      const newLogo = updated.logoUrl || null;
+      setLogoUrl(newLogo);
+      const storageKey = `company_logo_${user?.email || 'default'}`;
+      if (newLogo) {
+        localStorage.setItem(storageKey, newLogo);
+      } else {
+        localStorage.removeItem(storageKey);
       }
-    };
-    reader.readAsDataURL(file);
+      window.dispatchEvent(
+        new CustomEvent('company-profile-updated', {
+          detail: { logoUrl: newLogo, companyName: updated.companyName }
+        })
+      );
+    } catch (err: any) {
+      alert(err.message || 'Failed to upload company logo');
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
-  const handleRemoveLogo = () => {
-    setLogoUrl(null);
-    const storageKey = `company_logo_${user?.email || 'default'}`;
-    localStorage.removeItem(storageKey);
-    window.dispatchEvent(
-      new CustomEvent('company-profile-updated', {
-        detail: { logoUrl: null }
-      })
-    );
+  const handleRemoveLogo = async () => {
+    setUploadingLogo(true);
+    try {
+      const updated = await companyApi.removeLogo();
+      setProfile(updated);
+      setLogoUrl(null);
+      const storageKey = `company_logo_${user?.email || 'default'}`;
+      localStorage.removeItem(storageKey);
+      window.dispatchEvent(
+        new CustomEvent('company-profile-updated', {
+          detail: { logoUrl: null, companyName: updated.companyName }
+        })
+      );
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove company logo');
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   // Edit Modal State
@@ -90,6 +107,15 @@ export default function CompanyProfile() {
       setIndustry(data.industry || '');
       setDescription(data.description || '');
       setWebsite(data.website || '');
+      if (data.logoUrl) {
+        setLogoUrl(data.logoUrl);
+        const storageKey = `company_logo_${user?.email || 'default'}`;
+        localStorage.setItem(storageKey, data.logoUrl);
+      } else {
+        setLogoUrl(null);
+        const storageKey = `company_logo_${user?.email || 'default'}`;
+        localStorage.removeItem(storageKey);
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load company profile');
     } finally {
@@ -110,13 +136,17 @@ export default function CompanyProfile() {
         industry,
         description,
         website,
+        logoUrl: logoUrl || undefined,
       });
       setProfile(updated);
+      if (updated.logoUrl !== undefined) {
+        setLogoUrl(updated.logoUrl || null);
+      }
       setError(null);
       setIsEditing(false);
       window.dispatchEvent(
         new CustomEvent('company-profile-updated', {
-          detail: { companyName: updated.companyName, logoUrl }
+          detail: { companyName: updated.companyName, logoUrl: updated.logoUrl }
         })
       );
     } catch (err: any) {
@@ -220,13 +250,21 @@ export default function CompanyProfile() {
                 </svg>
                 <span className="text-[10px] font-bold text-white mt-0.5">Upload</span>
               </div>
+
+              {/* Uploading Spinner Overlay */}
+              {uploadingLogo && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-[11px] font-bold">
+                  Saving...
+                </div>
+              )}
             </div>
 
             {/* Corner camera indicator badge */}
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white border border-[#E5D5CE] text-[#7A4B43] shadow-xs hover:bg-[#FDF2ED] transition-colors"
+              disabled={uploadingLogo}
+              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white border border-[#E5D5CE] text-[#7A4B43] shadow-xs hover:bg-[#FDF2ED] transition-colors disabled:opacity-50"
               title="Change logo"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -234,6 +272,18 @@ export default function CompanyProfile() {
                 <circle cx="12" cy="13" r="4" />
               </svg>
             </button>
+
+            {logoUrl && (
+              <button
+                type="button"
+                onClick={handleRemoveLogo}
+                disabled={uploadingLogo}
+                className="mt-1.5 text-center w-full text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline block"
+                title="Remove company logo"
+              >
+                Remove
+              </button>
+            )}
           </div>
 
           <input

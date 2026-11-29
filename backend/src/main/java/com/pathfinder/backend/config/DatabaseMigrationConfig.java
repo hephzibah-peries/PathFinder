@@ -239,5 +239,12 @@ public class DatabaseMigrationConfig {
         } catch (Exception e) {
             log.warn("company_profiles verification columns migration notice: {}", e.getMessage());
         }
+
+        // 16. Ensure company_profiles logo_url column exists as TEXT
+        try {
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS company_profiles ADD COLUMN IF NOT EXISTS logo_url TEXT");
+        } catch (Exception e) {
+            log.warn("company_profiles logo_url column migration notice: {}", e.getMessage());
+        }
     }
 }

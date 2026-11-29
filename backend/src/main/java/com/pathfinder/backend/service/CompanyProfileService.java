@@ -12,10 +12,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -114,6 +117,7 @@ public class CompanyProfileService {
             if (dto.getCompanyName() != null) profile.setCompanyName(dto.getCompanyName());
             if (dto.getIndustry() != null) profile.setIndustry(dto.getIndustry());
             if (dto.getDescription() != null) profile.setDescription(dto.getDescription());
+            if (dto.getLogoUrl() != null) profile.setLogoUrl(dto.getLogoUrl());
             if (dto.getWebsite() != null) {
                 // If website changes to a different domain on a verified profile, reset verification
                 if (Boolean.TRUE.equals(profile.getVerified())) {
@@ -273,6 +277,67 @@ public class CompanyProfileService {
         return clean.isEmpty() ? null : clean;
     }
 
+    @Transactional
+    public CompanyProfileDto uploadLogo(String authEmail, MultipartFile file) {
+        if (authEmail == null || authEmail.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please provide an image file to upload");
+        }
+
+        // Limit size to max 5MB
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File size exceeds 5MB limit. Please upload a smaller image.");
+        }
+
+        String contentType = file.getContentType();
+        if (contentType == null || (!contentType.equalsIgnoreCase("image/jpeg") &&
+                !contentType.equalsIgnoreCase("image/jpg") &&
+                !contentType.equalsIgnoreCase("image/png") &&
+                !contentType.equalsIgnoreCase("image/webp"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image format. Allowed formats: PNG, JPG, JPEG, WEBP");
+        }
+
+        User user = userRepository.findByEmail(authEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        CompanyProfile profile = companyProfileRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Company profile not found"));
+
+        try {
+            String base64Data = "data:" + contentType.toLowerCase() + ";base64," +
+                    Base64.getEncoder().encodeToString(file.getBytes());
+            profile.setLogoUrl(base64Data);
+            CompanyProfile saved = companyProfileRepository.save(profile);
+            log.info("Uploaded and persisted logo for company '{}' ({} bytes)", profile.getCompanyName(), file.getSize());
+            return mapToDto(saved);
+        } catch (IOException ex) {
+            log.error("Failed to read uploaded logo bytes: {}", ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to process uploaded image file");
+        }
+    }
+
+    @Transactional
+    public CompanyProfileDto updateLogoUrl(String authEmail, String logoUrl) {
+        if (authEmail == null || authEmail.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
+        }
+        User user = userRepository.findByEmail(authEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        CompanyProfile profile = companyProfileRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Company profile not found"));
+
+        profile.setLogoUrl(logoUrl != null && !logoUrl.isBlank() ? logoUrl.trim() : null);
+        CompanyProfile saved = companyProfileRepository.save(profile);
+        log.info("Updated logoUrl for company '{}'", profile.getCompanyName());
+        return mapToDto(saved);
+    }
+
+    @Transactional
+    public CompanyProfileDto removeLogo(String authEmail) {
+        return updateLogoUrl(authEmail, null);
+    }
+
     private CompanyProfileDto mapToDto(CompanyProfile profile) {
         if (profile == null) return null;
         Long userId = profile.getUser() != null ? profile.getUser().getId() : null;
@@ -287,6 +352,7 @@ public class CompanyProfileService {
                 .website(profile.getWebsite() != null ? profile.getWebsite() : "")
                 .verified(profile.getVerified() != null ? profile.getVerified() : false)
                 .verifiedWorkEmail(profile.getVerifiedWorkEmail())
+                .logoUrl(profile.getLogoUrl())
                 .build();
     }
 }

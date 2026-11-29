@@ -69,9 +69,13 @@ export default function CompanyLayout() {
       .then((data) => {
         if (isMounted && data) {
           setProfile(data);
-          if ((data as any).logoUrl) {
-            setLogoUrl((data as any).logoUrl);
+          if (data.logoUrl) {
+            setLogoUrl(data.logoUrl);
             setImgError(false);
+            localStorage.setItem(storageKey, data.logoUrl);
+          } else {
+            setLogoUrl(null);
+            localStorage.removeItem(storageKey);
           }
         }
       })

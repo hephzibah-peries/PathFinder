@@ -176,10 +176,13 @@ public class InternshipService {
     private InternshipDto mapToDto(Internship internship) {
         boolean isCompanyVerified = internship.getCompany() != null
                 && Boolean.TRUE.equals(internship.getCompany().getVerified());
+        String companyLogoUrl = internship.getCompany() != null
+                ? internship.getCompany().getLogoUrl() : null;
         return InternshipDto.builder()
                 .id(internship.getId())
                 .companyId(internship.getCompany() != null ? internship.getCompany().getId() : null)
                 .companyName(internship.getCompany() != null ? internship.getCompany().getCompanyName() : null)
+                .companyLogoUrl(companyLogoUrl)
                 .title(internship.getTitle())
                 .description(internship.getDescription())
                 .location(internship.getLocation())

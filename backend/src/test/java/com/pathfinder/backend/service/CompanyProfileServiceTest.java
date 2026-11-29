@@ -191,4 +191,38 @@ class CompanyProfileServiceTest {
         assertFalse(result.getVerified(), "Changing website domain must reset verified status");
         assertNull(companyProfile.getVerifiedWorkEmail(), "Verified work email must be cleared");
     }
+
+    @Test
+    void testUploadLogoSuccess() {
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "logo.png", "image/png", new byte[]{1, 2, 3, 4}
+        );
+
+        CompanyProfileDto result = companyProfileService.uploadLogo("recruiter@acme.org", mockFile);
+        assertNotNull(result);
+        assertNotNull(result.getLogoUrl());
+        assertTrue(result.getLogoUrl().startsWith("data:image/png;base64,"));
+        assertEquals(result.getLogoUrl(), companyProfile.getLogoUrl());
+    }
+
+    @Test
+    void testUploadLogoRejectsInvalidFormat() {
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "script.exe", "application/octet-stream", new byte[]{1, 2, 3}
+        );
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                companyProfileService.uploadLogo("recruiter@acme.org", mockFile));
+        assertTrue(ex.getReason().contains("Invalid image format"));
+    }
+
+    @Test
+    void testRemoveLogo() {
+        companyProfile.setLogoUrl("data:image/png;base64,AAAA");
+
+        CompanyProfileDto result = companyProfileService.removeLogo("recruiter@acme.org");
+        assertNotNull(result);
+        assertNull(result.getLogoUrl());
+        assertNull(companyProfile.getLogoUrl());
+    }
 }

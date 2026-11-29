@@ -5,10 +5,12 @@ import com.pathfinder.backend.dto.DomainOtpConfirmRequest;
 import com.pathfinder.backend.dto.DomainOtpRequest;
 import com.pathfinder.backend.service.CompanyProfileService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
@@ -66,5 +68,37 @@ public class CompanyProfileController {
         String otp = request != null ? request.getOtp() : null;
         String workEmail = request != null ? request.getWorkEmail() : null;
         return ResponseEntity.ok(companyProfileService.confirmDomainOtp(authentication.getName(), otp, workEmail));
+    }
+
+    @PostMapping(value = {"/profile/logo", "/logo"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('COMPANY', 'ADMIN')")
+    public ResponseEntity<CompanyProfileDto> uploadLogo(
+            Authentication authentication,
+            @RequestParam("file") MultipartFile file) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
+        }
+        return ResponseEntity.ok(companyProfileService.uploadLogo(authentication.getName(), file));
+    }
+
+    @PostMapping({"/profile/logo/url", "/logo/url"})
+    @PreAuthorize("hasAnyRole('COMPANY', 'ADMIN')")
+    public ResponseEntity<CompanyProfileDto> setLogoUrl(
+            Authentication authentication,
+            @RequestBody Map<String, String> request) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
+        }
+        String logoUrl = request != null ? request.get("logoUrl") : null;
+        return ResponseEntity.ok(companyProfileService.updateLogoUrl(authentication.getName(), logoUrl));
+    }
+
+    @DeleteMapping({"/profile/logo", "/logo"})
+    @PreAuthorize("hasAnyRole('COMPANY', 'ADMIN')")
+    public ResponseEntity<CompanyProfileDto> removeLogo(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
+        }
+        return ResponseEntity.ok(companyProfileService.removeLogo(authentication.getName()));
     }
 }
